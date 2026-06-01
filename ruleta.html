@@ -1,0 +1,1085 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ruleta del Saber</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --preguntas:  #7F77DD;
+      --caso:       #1D9E75;
+      --verdadero:  #D85A30;
+      --completa:   #BA7517;
+      --reto:       #D4537E;
+      --bg:         #F7F8FC;
+      --surface:    #FFFFFF;
+      --text:       #1A1A2E;
+      --text-muted: #6B7280;
+      --radius:     18px;
+      --shadow:     0 8px 40px rgba(0,0,0,0.13);
+    }
+
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    /* ── Screen system ─────────────────────────────── */
+    .screen {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      width: 100%;
+      max-width: 520px;
+      animation: fadeIn .32s ease;
+    }
+    .screen.active { display: flex; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(14px); }
+      to   { opacity: 1; transform: none; }
+    }
+
+    /* ── Buttons ───────────────────────────────────── */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px 28px;
+      border: none;
+      border-radius: 50px;
+      font-size: 1rem;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      transition: transform .15s, box-shadow .15s, filter .15s;
+      white-space: nowrap;
+      text-decoration: none;
+    }
+    .btn:hover  { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(0,0,0,.16); }
+    .btn:active { transform: translateY(0); filter: brightness(.92); box-shadow: none; }
+    .btn:disabled { opacity: .55; cursor: not-allowed; transform: none; }
+
+    .btn-primary   { background: linear-gradient(135deg, #f7a933, #f47c20); color: #fff; box-shadow: 0 4px 14px rgba(244,124,32,.38); }
+    .btn-secondary { background: var(--surface); color: var(--text); border: 2px solid #e0e0e0; }
+    .btn-sm        { padding: 8px 18px; font-size: .84rem; }
+    .btn-ghost     { background: rgba(255,255,255,.15); color: #fff; border: 2px solid rgba(255,255,255,.3); }
+    .btn-ghost:hover { background: rgba(255,255,255,.25); }
+
+    /* ════════════════════════════════════════════════
+       MENU SCREEN
+    ════════════════════════════════════════════════ */
+    .menu-header {
+      width: 100%;
+      background: linear-gradient(160deg, #1A1A2E 0%, #16213E 55%, #0F3460 100%);
+      border-radius: var(--radius) var(--radius) 0 0;
+      padding: 40px 24px 28px;
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+    }
+    .menu-header::before {
+      content: '';
+      position: absolute; inset: 0;
+      background: radial-gradient(ellipse at 70% 25%, rgba(127,119,221,.22) 0%, transparent 65%);
+      pointer-events: none;
+    }
+    .menu-title {
+      font-size: clamp(2rem, 7vw, 3rem);
+      font-weight: 900;
+      letter-spacing: -1px;
+      line-height: 1.1;
+      position: relative;
+      background: linear-gradient(90deg, #FFDA6B 0%, #FF8C42 35%, #FF5B8D 65%, #A89FE8 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .menu-subtitle {
+      color: rgba(255,255,255,.58);
+      font-size: .95rem;
+      margin-top: 6px;
+      position: relative;
+    }
+    .menu-canvas-wrap {
+      position: relative;
+      display: inline-block;
+      margin-top: 22px;
+    }
+    #menu-canvas {
+      display: block;
+      filter: drop-shadow(0 8px 28px rgba(0,0,0,.45));
+    }
+    .pointer {
+      position: absolute;
+      top: -8px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 0; height: 0;
+      border-left: 12px solid transparent;
+      border-right: 12px solid transparent;
+      border-top: 26px solid #FFDA6B;
+      filter: drop-shadow(0 2px 5px rgba(0,0,0,.35));
+      z-index: 2;
+    }
+
+    .menu-body {
+      width: 100%;
+      background: var(--surface);
+      border-radius: 0 0 var(--radius) var(--radius);
+      box-shadow: var(--shadow);
+      padding: 28px 24px 32px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+    .category-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+      margin-bottom: 4px;
+    }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 14px;
+      border-radius: 50px;
+      font-size: .78rem;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    /* ════════════════════════════════════════════════
+       EDITOR SCREEN
+    ════════════════════════════════════════════════ */
+    .editor-header {
+      width: 100%;
+      background: var(--surface);
+      border-radius: var(--radius) var(--radius) 0 0;
+      box-shadow: 0 2px 8px rgba(0,0,0,.07);
+      padding: 20px 24px 0;
+    }
+    .editor-header-top {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .editor-title { font-size: 1.35rem; font-weight: 800; color: var(--text); }
+
+    .tabs {
+      display: flex;
+      gap: 4px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      padding-bottom: 2px;
+    }
+    .tabs::-webkit-scrollbar { display: none; }
+    .tab {
+      padding: 9px 14px;
+      border-radius: 10px 10px 0 0;
+      font-size: .8rem;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      white-space: nowrap;
+      color: rgba(255,255,255,.72);
+      border: none;
+      position: relative;
+      bottom: -2px;
+      transition: color .2s, bottom .15s;
+    }
+    .tab.active { color: #fff; bottom: 0; }
+
+    .editor-body {
+      width: 100%;
+      background: var(--surface);
+      border-radius: 0 0 var(--radius) var(--radius);
+      box-shadow: var(--shadow);
+      padding: 24px;
+      min-height: 360px;
+    }
+
+    .question-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 270px;
+      overflow-y: auto;
+      margin-bottom: 16px;
+      scrollbar-width: thin;
+      scrollbar-color: #e0e0e0 transparent;
+    }
+    .question-list::-webkit-scrollbar { width: 4px; }
+    .question-list::-webkit-scrollbar-thumb { background: #ddd; border-radius: 4px; }
+
+    .question-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 14px;
+      background: var(--bg);
+      border-radius: 10px;
+      font-size: .88rem;
+      color: var(--text);
+      animation: fadeIn .2s ease;
+    }
+    .question-item span { flex: 1; line-height: 1.45; padding-top: 1px; }
+    .btn-delete {
+      background: none; border: none; cursor: pointer;
+      color: #ccc; font-size: 1rem; padding: 3px 6px;
+      border-radius: 6px; transition: color .2s, background .2s;
+      flex-shrink: 0; font-family: inherit; line-height: 1;
+    }
+    .btn-delete:hover { color: #e53e3e; background: #fff0f0; }
+
+    .empty-state {
+      text-align: center; color: var(--text-muted);
+      font-size: .9rem; padding: 48px 0;
+    }
+    .add-row {
+      display: flex; gap: 10px; flex-wrap: wrap;
+    }
+    .add-row input {
+      flex: 1 1 200px; padding: 11px 16px;
+      border: 2px solid #e0e0e0; border-radius: 50px;
+      font-size: .9rem; font-family: inherit;
+      outline: none; color: var(--text); background: var(--bg);
+      transition: border-color .2s;
+    }
+    #new-a-input { display: none; }
+
+    /* ════════════════════════════════════════════════
+       GAME SCREEN
+    ════════════════════════════════════════════════ */
+    .game-header {
+      width: 100%;
+      background: linear-gradient(160deg, #1A1A2E, #0F3460);
+      border-radius: var(--radius) var(--radius) 0 0;
+      padding: 14px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .game-title { color: #fff; font-size: 1.15rem; font-weight: 800; }
+    .game-header-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .counter-badge {
+      background: rgba(255,255,255,.12);
+      color: rgba(255,255,255,.9);
+      font-size: .76rem; font-weight: 700;
+      padding: 6px 14px; border-radius: 50px;
+      border: 1px solid rgba(255,255,255,.18);
+    }
+
+    .game-body {
+      width: 100%;
+      background: var(--surface);
+      border-radius: 0 0 var(--radius) var(--radius);
+      box-shadow: var(--shadow);
+      padding: 32px 24px 36px;
+      display: flex; flex-direction: column;
+      align-items: center; gap: 28px;
+    }
+    .roulette-wrap {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #game-canvas {
+      display: block;
+      filter: drop-shadow(0 6px 24px rgba(0,0,0,.2));
+    }
+    .game-pointer {
+      position: absolute; top: -10px; left: 50%;
+      transform: translateX(-50%);
+      width: 0; height: 0;
+      border-left: 15px solid transparent;
+      border-right: 15px solid transparent;
+      border-top: 30px solid #FFDA6B;
+      filter: drop-shadow(0 3px 6px rgba(0,0,0,.3));
+      z-index: 10;
+    }
+
+    /* ════════════════════════════════════════════════
+       OVERLAYS
+    ════════════════════════════════════════════════ */
+    .overlay {
+      display: none; position: fixed; inset: 0;
+      background: rgba(10,10,30,.65);
+      backdrop-filter: blur(7px);
+      -webkit-backdrop-filter: blur(7px);
+      z-index: 100;
+      align-items: center; justify-content: center;
+      padding: 20px;
+      animation: fadeIn .25s ease;
+    }
+    .overlay.active { display: flex; }
+
+    .modal {
+      width: 100%; max-width: 440px;
+      border-radius: 24px; overflow: hidden;
+      box-shadow: 0 28px 70px rgba(0,0,0,.4);
+      animation: slideUp .38s cubic-bezier(.34,1.56,.64,1);
+    }
+    @keyframes slideUp {
+      from { opacity: 0; transform: translateY(40px) scale(.94); }
+      to   { opacity: 1; transform: none; }
+    }
+
+    .modal-header {
+      padding: 28px 28px 22px;
+      text-align: center;
+    }
+    .modal-cat-label {
+      display: inline-block;
+      padding: 5px 16px; border-radius: 50px;
+      font-size: .75rem; font-weight: 800; letter-spacing: .6px;
+      text-transform: uppercase;
+      color: rgba(255,255,255,.82);
+      background: rgba(255,255,255,.18);
+      margin-bottom: 14px;
+    }
+    .modal-question {
+      font-size: 1.22rem; font-weight: 700;
+      color: #fff; line-height: 1.5;
+    }
+    .modal-footer {
+      background: var(--surface);
+      padding: 22px 28px 28px;
+      display: flex; flex-direction: column;
+      align-items: center; gap: 12px;
+    }
+    .modal-note { font-size: .85rem; color: var(--text-muted); text-align: center; }
+    .answer-box {
+      width: 100%;
+      display: none;
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: #f4f7fb;
+      color: var(--text);
+      font-size: .92rem;
+      line-height: 1.5;
+      text-align: left;
+    }
+    .answer-box.visible { display: block; }
+    .answer-label {
+      display: block;
+      font-size: .72rem;
+      font-weight: 800;
+      letter-spacing: .6px;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    /* Reto specific */
+    .reto-icon { font-size: 2.8rem; display: block; margin-bottom: 6px; }
+    .reto-challenge { font-size: 1.25rem; font-weight: 700; color: #fff; line-height: 1.5; }
+    .reto-hint { font-size: .83rem; color: rgba(255,255,255,.6); margin-top: 10px; }
+
+    /* Toast */
+    .toast {
+      position: fixed; bottom: 24px; left: 50%;
+      transform: translateX(-50%) translateY(72px);
+      background: #1A1A2E; color: #fff;
+      padding: 11px 22px; border-radius: 50px;
+      font-size: .86rem; font-weight: 600;
+      box-shadow: 0 4px 20px rgba(0,0,0,.28);
+      z-index: 200; pointer-events: none;
+      transition: transform .32s cubic-bezier(.34,1.56,.64,1);
+      white-space: nowrap;
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); }
+
+    @media (max-width: 420px) {
+      .tab { padding: 8px 10px; font-size: .74rem; }
+      .modal-question { font-size: 1.08rem; }
+      .game-header { padding: 12px 14px; }
+      .counter-badge { font-size: .7rem; padding: 5px 10px; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ══════════════════ MENU ══════════════════ -->
+<div id="screen-menu" class="screen active">
+  <div class="menu-header">
+    <div class="menu-title">Ruleta del Saber</div>
+    <div class="menu-subtitle">¡Gira, pregunta y aprende en grupo!</div>
+    <div class="menu-canvas-wrap">
+      <div class="pointer"></div>
+      <canvas id="menu-canvas" width="200" height="200"></canvas>
+    </div>
+  </div>
+  <div class="menu-body">
+    <div class="category-chips" id="menu-chips"></div>
+    <button class="btn btn-primary" style="font-size:1.08rem;padding:14px 52px;" onclick="startGame()">
+      🎲 ¡Jugar!
+    </button>
+    <button class="btn btn-secondary btn-sm" onclick="goToEditor()">
+      ✏️ Editar preguntas
+    </button>
+  </div>
+</div>
+
+<!-- ══════════════════ EDITOR ══════════════════ -->
+<div id="screen-editor" class="screen">
+  <div class="editor-header">
+    <div class="editor-header-top">
+      <button class="btn btn-secondary btn-sm" id="editor-back-btn">← Menú</button>
+      <span class="editor-title">Editar preguntas</span>
+    </div>
+    <div class="tabs" id="editor-tabs"></div>
+  </div>
+  <div class="editor-body">
+    <ul class="question-list" id="question-list"></ul>
+    <div class="add-row">
+      <input type="text" id="new-q-input" placeholder="Escribir nueva pregunta…" />
+      <input type="text" id="new-a-input" placeholder="Respuesta correcta…" />
+      <button class="btn btn-primary btn-sm" onclick="addQuestion()">Agregar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════ GAME ══════════════════ -->
+<div id="screen-game" class="screen">
+  <div class="game-header">
+    <span class="game-title">🎯 Ruleta del Saber</span>
+    <div class="game-header-actions">
+      <span class="counter-badge" id="session-counter">Usadas: 0 / 0</span>
+      <button class="btn btn-ghost btn-sm" onclick="newSession()">♻️ Nueva sesión</button>
+      <button class="btn btn-ghost btn-sm" onclick="goToEditor()">✏️</button>
+    </div>
+  </div>
+  <div class="game-body">
+    <div class="roulette-wrap">
+      <div class="game-pointer"></div>
+      <canvas id="game-canvas" width="300" height="300"></canvas>
+    </div>
+    <button class="btn btn-primary" id="spin-btn" onclick="spinRoulette()" style="font-size:1.05rem;padding:13px 44px;">
+      🎲 Girar ruleta
+    </button>
+  </div>
+</div>
+
+<!-- ══════════════════ QUESTION OVERLAY ══════════════════ -->
+<div id="overlay-question" class="overlay" onclick="handleOverlayClick(event, 'overlay-question')">
+  <div class="modal" id="question-modal">
+    <div class="modal-header" id="q-modal-header">
+      <div class="modal-cat-label" id="q-cat-label"></div>
+      <div class="modal-question" id="q-text"></div>
+    </div>
+    <div class="modal-footer">
+      <p class="modal-note" id="q-note"></p>
+      <div class="answer-box" id="q-answer-box">
+        <span class="answer-label">Respuesta correcta</span>
+        <div id="q-answer"></div>
+      </div>
+      <button class="btn btn-secondary btn-sm" id="q-answer-btn" onclick="showCorrectAnswer()">Ver respuesta correcta</button>
+      <button class="btn btn-primary" onclick="closeQuestion()">¡Siguiente!</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════ RETO OVERLAY ══════════════════ -->
+<div id="overlay-reto" class="overlay" onclick="handleOverlayClick(event, 'overlay-reto')">
+  <div class="modal" id="reto-modal">
+    <div class="modal-header" style="background: linear-gradient(135deg, #D4537E, #b8365e);">
+      <span class="reto-icon">🔒</span>
+      <div class="modal-cat-label">RETO FÍSICO</div>
+      <div class="reto-challenge" id="reto-text"></div>
+      <div class="reto-hint">¡Cumple el reto y recibirás una pregunta extra!</div>
+    </div>
+    <div class="modal-footer">
+      <p class="modal-note">Al completarlo, el grupo te dará una pregunta sorpresa de otra categoría.</p>
+      <button class="btn btn-primary" onclick="completeReto()">✅ ¡Reto cumplido!</button>
+      <button class="btn btn-secondary btn-sm" onclick="closeReto()">Saltar reto</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast notification -->
+<div class="toast" id="toast"></div>
+
+<script>
+// ════════════════════════════════════════════
+//  CONSTANTS
+// ════════════════════════════════════════════
+
+const CATS = [
+  { key: 'preguntas', label: 'Preguntas',         color: '#7F77DD', icon: '💡' },
+  { key: 'caso',      label: 'Caso práctico',        color: '#1D9E75', icon: '🛠️' },
+  { key: 'verdadero', label: 'Verdadero o Falso',    color: '#D85A30', icon: '✅' },
+  { key: 'completa',  label: 'Completa la frase',    color: '#BA7517', icon: '📝' },
+  { key: 'reto',      label: 'Reto',                 color: '#D4537E', icon: '🔒' },
+];
+const N = CATS.length;
+const SECTOR = (2 * Math.PI) / N;
+
+const DEFAULTS = {
+  preguntas: [
+    {
+      question: '¿Cuál es la diferencia entre evidencia suficiente y evidencia adecuada según la NIA 500?',
+      answer: 'Evidencia suficiente: se refiere a la cantidad de evidencia obtenida por el auditor. Mientras mayor sea el riesgo de incorrección material, generalmente se necesitará una mayor cantidad de evidencia. Evidencia adecuada: se refiere a la calidad de la evidencia, es decir, su relevancia y fiabilidad para respaldar las conclusiones del auditor.',
+    },
+    {
+      question: '¿Cuál es la diferencia entre una confirmación positiva y una confirmación negativa en la NIA 505?',
+      answer: 'Confirmación positiva: solicita al tercero que responda al auditor si está de acuerdo o no con la información proporcionada. Confirmación negativa: solicita al tercero que responda solo si no está de acuerdo con la información proporcionada. La confirmación positiva proporciona evidencia de auditoría más fiable que la confirmación negativa.',
+    },
+    {
+      question: '¿Las manifestaciones escritas de la dirección son por sí solas evidencias de auditoría suficiente en la NIA 580?',
+      answer: 'No. Según la NIA 580, las manifestaciones escritas de la dirección son evidencia de auditoría, pero por sí solas no constituyen evidencia suficiente y adecuada. Deben respaldarse con otros procedimientos y pruebas de auditoría.',
+    },
+  ],
+  caso: [
+    'Caso práctico NIA 540: El estudiante debe dar un ejemplo de caso practico de la NIA 540.',
+    'Caso práctico NIA 540: El estudiante debe dar un ejemplo de caso practico de la NIA 540.',
+    'Caso práctico NIA 550: El estudiante debe dar un ejemplo de caso practico de la NIA 550.',
+    'Caso práctico NIA 550: El estudiante debe dar un ejemplo de caso practico de la NIA 550.',
+  ],
+  verdadero: [
+    {
+      question: 'La NIA 501 exige que el auditor esté presente en el conteo físico de inventarios cuando estos son materiales para los estados financieros.',
+      answer: 'Verdadero: la NIA 501 establece que la asistencia al conteo físico es uno de los procedimientos más importantes para verificar que los inventarios registrados en los estados financieros realmente existen y están adecuadamente valorados y presentados.',
+    },
+    {
+      question: 'La NIA 530 elimina completamente el riesgo de llegar a conclusiones erróneas.',
+      answer: 'Falso: siempre existe el riesgo de muestreo.',
+    },
+    {
+      question: 'La NIA 520 se enfoca en la selección de muestras representativas para obtener evidencia de auditoría.',
+      answer: 'Falso: la NIA 520 se enfoca en los procedimientos analíticos; la selección de muestras corresponde a la NIA 530.',
+    },
+    {
+      question: 'En la NIA 560 una vez publicados los estados financieros, el auditor ya no tiene ninguna obligación y puede ignorar cualquier hecho relevante que llegue a su conocimiento.',
+      answer: 'Falso: según la NIA 560, aunque el auditor no tiene obligación de aplicar procedimientos adicionales después de la publicación, si llega a su conocimiento un hecho relevante debe discutirlo con la dirección, determinar si los estados financieros necesitan modificarse y, si la dirección no actúa, tomar medidas para evitar que se siga confiando en su informe.',
+    },
+  ],
+  completa: [
+    {
+      question: 'La capacidad de una empresa para cumplir sus obligaciones de corto plazo se conoce como ____.',
+      answer: 'Liquidez',
+    },
+    {
+      question: 'El nivel máximo de error que el auditor está dispuesto a aceptar se conoce como ____ ____.',
+      answer: 'Error tolerable',
+    },
+    {
+      question: 'NIA 570. Los estados financieros se preparan bajo la hipótesis de empresa en funcionamiento, salvo que la dirección tenga intención de ____ la entidad.',
+      answer: 'Liquidar',
+    },
+  ],
+  reto: [
+    'Haz 10 sentadillas sin parar frente a todos.',
+    'Canta 30 segundos de una canción que elija el grupo.',
+    'Imita a un animal durante 20 segundos sin decir cuál es.',
+    'Di el nombre de 5 países en menos de 5 segundos.',
+    'Haz tu mejor pose de superhéroe y mantenla 10 segundos.',
+    'Cuenta un chiste en menos de 30 segundos.',
+    'Baila sin música durante 15 segundos.',
+    'Di un trabalenguas 3 veces seguidas sin equivocarte.',
+    'Imita a alguien famoso hasta que el grupo adivine quién es.',
+  ],
+};
+
+// ════════════════════════════════════════════
+//  STATE
+// ════════════════════════════════════════════
+
+let questions   = {};
+let sessionUsed = {};
+let activeTab   = 0;
+let spinAngle   = 0;
+let isSpinning  = false;
+let menuAnimId  = null;
+let menuAngle   = 0;
+// Source of editor: 'menu' or 'game'
+let editorSource = 'menu';
+let currentAnswer = '';
+let currentQuestionKey = '';
+
+// ════════════════════════════════════════════
+//  LOCAL STORAGE
+// ════════════════════════════════════════════
+
+function loadQuestions() {
+  try {
+    const raw = localStorage.getItem('ruleta_v2_questions');
+    if (raw) {
+      questions = JSON.parse(raw);
+      CATS.forEach(c => { if (!Array.isArray(questions[c.key])) questions[c.key] = []; });
+    } else {
+      questions = JSON.parse(JSON.stringify(DEFAULTS));
+    }
+  } catch {
+    questions = JSON.parse(JSON.stringify(DEFAULTS));
+  }
+}
+
+function saveQuestions() {
+  localStorage.setItem('ruleta_v2_questions', JSON.stringify(questions));
+}
+
+// ════════════════════════════════════════════
+//  SESSION
+// ════════════════════════════════════════════
+
+function initSession() {
+  sessionUsed = {};
+  CATS.forEach(c => { sessionUsed[c.key] = new Set(); });
+}
+
+function newSession() {
+  initSession();
+  updateCounter();
+  showToast('¡Sesión reiniciada! Todas las preguntas disponibles.');
+}
+
+function updateCounter() {
+  const used  = CATS.reduce((s, c) => s + sessionUsed[c.key].size, 0);
+  const total = CATS.reduce((s, c) => s + (questions[c.key] || []).length, 0);
+  document.getElementById('session-counter').textContent = `Usadas: ${used} / ${total}`;
+}
+
+function pickQuestion(catIdx) {
+  const cat  = CATS[catIdx];
+  const qs   = questions[cat.key] || [];
+  const used = sessionUsed[cat.key];
+  const avail = qs.map((_, i) => i).filter(i => !used.has(i));
+  if (avail.length === 0) return null;
+  const pick = avail[Math.floor(Math.random() * avail.length)];
+  used.add(pick);
+  updateCounter();
+  return qs[pick];
+}
+
+function getQuestionText(entry) {
+  return entry && typeof entry === 'object' ? entry.question : entry;
+}
+
+function getQuestionAnswer(entry) {
+  return entry && typeof entry === 'object' ? entry.answer || '' : '';
+}
+
+// ════════════════════════════════════════════
+//  CANVAS — draw wheel
+// ════════════════════════════════════════════
+
+function drawWheel(canvas, angle) {
+  const ctx = canvas.getContext('2d');
+  const W   = canvas.width;
+  const cx  = W / 2, cy = W / 2;
+  const r   = W * 0.46;
+
+  ctx.clearRect(0, 0, W, W);
+
+  CATS.forEach((cat, i) => {
+    const sa = angle + i * SECTOR - Math.PI / 2;
+    const ea = sa + SECTOR;
+    const mid = sa + SECTOR / 2;
+
+    // sector
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, r, sa, ea);
+    ctx.closePath();
+    ctx.fillStyle = cat.color;
+    ctx.fill();
+
+    // divider
+    ctx.strokeStyle = 'rgba(255,255,255,.3)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // text content
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(mid);
+
+    const large = W >= 280;
+    const tr = r * 0.63;
+
+    if (large) {
+      // icon
+      ctx.font = `${W * 0.072}px serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'rgba(255,255,255,.95)';
+      ctx.fillText(cat.icon, tr, 0);
+
+      // label (word-wrap manually for 2 words)
+      ctx.font = `bold ${W * 0.047}px 'Segoe UI', sans-serif`;
+      ctx.textBaseline = 'middle';
+      const words = cat.label.split(' ');
+      const lineH = W * 0.052;
+      if (words.length === 1) {
+        ctx.fillText(words[0], tr, 18);
+      } else if (words.length === 2) {
+        ctx.fillText(words[0], tr, 15);
+        ctx.fillText(words[1], tr, 15 + lineH);
+      } else {
+        ctx.fillText(words.slice(0, 2).join(' '), tr, 14);
+        ctx.fillText(words.slice(2).join(' '), tr, 14 + lineH);
+      }
+    } else {
+      ctx.font = `${W * 0.12}px serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(cat.icon, tr, 0);
+    }
+
+    ctx.restore();
+  });
+
+  // center hub
+  const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, r * 0.13);
+  grad.addColorStop(0, '#ffffff');
+  grad.addColorStop(1, '#e0e0e0');
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 0.11, 0, 2 * Math.PI);
+  ctx.fillStyle = grad;
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,.1)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+}
+
+// ════════════════════════════════════════════
+//  MENU ANIMATION
+// ════════════════════════════════════════════
+
+function startMenuAnim() {
+  const c = document.getElementById('menu-canvas');
+  function tick() {
+    menuAngle += 0.006;
+    drawWheel(c, menuAngle);
+    menuAnimId = requestAnimationFrame(tick);
+  }
+  stopMenuAnim();
+  tick();
+}
+function stopMenuAnim() {
+  if (menuAnimId) { cancelAnimationFrame(menuAnimId); menuAnimId = null; }
+}
+
+// ════════════════════════════════════════════
+//  NAVIGATION
+// ════════════════════════════════════════════
+
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+function showMenu() {
+  showScreen('screen-menu');
+  startMenuAnim();
+}
+
+function startGame() {
+  stopMenuAnim();
+  initSession();
+  spinAngle = 0;
+  showScreen('screen-game');
+  drawWheel(document.getElementById('game-canvas'), 0);
+  updateCounter();
+}
+
+function goToEditor() {
+  stopMenuAnim();
+  editorSource = document.getElementById('screen-game').classList.contains('active') ? 'game' : 'menu';
+  activeTab = 0;
+  buildEditorTabs();
+  buildQuestionList();
+  showScreen('screen-editor');
+}
+
+// back button wired in init
+function editorBack() {
+  if (editorSource === 'game') {
+    showScreen('screen-game');
+    drawWheel(document.getElementById('game-canvas'), spinAngle);
+    updateCounter();
+  } else {
+    showMenu();
+  }
+}
+
+// ════════════════════════════════════════════
+//  EDITOR
+// ════════════════════════════════════════════
+
+function buildEditorTabs() {
+  const cont = document.getElementById('editor-tabs');
+  cont.innerHTML = '';
+  CATS.forEach((cat, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'tab' + (i === activeTab ? ' active' : '');
+    btn.style.background = i === activeTab ? cat.color : `${cat.color}60`;
+    btn.innerHTML = `${cat.icon} ${cat.label}`;
+    btn.onclick = () => { activeTab = i; buildEditorTabs(); buildQuestionList(); };
+    cont.appendChild(btn);
+  });
+
+  const input = document.getElementById('new-q-input');
+  const answerInput = document.getElementById('new-a-input');
+  const answerable = ['preguntas', 'verdadero', 'completa'].includes(CATS[activeTab].key);
+  input.placeholder = `Pregunta de ${CATS[activeTab].label}…`;
+  input.value = '';
+  answerInput.value = '';
+  answerInput.style.display = answerable ? 'block' : 'none';
+  answerInput.placeholder = answerable ? 'Respuesta correcta…' : '';
+  // Update focus color via inline style trick
+  input.style.setProperty('--fc', CATS[activeTab].color);
+  input.onfocus = () => { input.style.borderColor = CATS[activeTab].color; };
+  input.onblur  = () => { input.style.borderColor = '#e0e0e0'; };
+  answerInput.onfocus = () => { answerInput.style.borderColor = CATS[activeTab].color; };
+  answerInput.onblur  = () => { answerInput.style.borderColor = '#e0e0e0'; };
+}
+
+function buildQuestionList() {
+  const cat  = CATS[activeTab];
+  const list = document.getElementById('question-list');
+  const qs   = questions[cat.key] || [];
+  list.innerHTML = '';
+
+  if (qs.length === 0) {
+    list.innerHTML = `<li class="empty-state">Sin preguntas todavía.<br>¡Agrega la primera!</li>`;
+    return;
+  }
+
+  qs.forEach((q, idx) => {
+    const li = document.createElement('li');
+    li.className = 'question-item';
+    const answer = getQuestionAnswer(q);
+    li.innerHTML = `<span>${escHtml(getQuestionText(q))}${answer ? `<br><small style="color: var(--text-muted);">Respuesta: ${escHtml(answer)}</small>` : ''}</span><button class="btn-delete" title="Eliminar">✕</button>`;
+    li.querySelector('.btn-delete').onclick = () => deleteQuestion(idx);
+    list.appendChild(li);
+  });
+}
+
+function addQuestion() {
+  const input = document.getElementById('new-q-input');
+  const answerInput = document.getElementById('new-a-input');
+  const text  = input.value.trim();
+  if (!text) { input.focus(); return; }
+  const key = CATS[activeTab].key;
+  const needsAnswer = ['preguntas', 'verdadero', 'completa'].includes(key);
+  if (needsAnswer) {
+    const answer = answerInput.value.trim();
+    if (!answer) { answerInput.focus(); return; }
+    questions[key].push({ question: text, answer });
+  } else {
+    questions[key].push(text);
+  }
+  saveQuestions();
+  input.value = '';
+  answerInput.value = '';
+  buildQuestionList();
+  updateCounter();
+  showToast('Pregunta agregada ✓');
+}
+
+function deleteQuestion(idx) {
+  questions[CATS[activeTab].key].splice(idx, 1);
+  saveQuestions();
+  buildQuestionList();
+  updateCounter();
+  showToast('Pregunta eliminada');
+}
+
+// ════════════════════════════════════════════
+//  SPIN
+// ════════════════════════════════════════════
+
+function easeOutQuart(t) { return 1 - Math.pow(1 - t, 4); }
+
+function spinRoulette() {
+  if (isSpinning) return;
+  const canvas  = document.getElementById('game-canvas');
+  const spinBtn = document.getElementById('spin-btn');
+  spinBtn.disabled = true;
+  isSpinning = true;
+
+  const startAngle    = spinAngle;
+  const extraSpins    = 5 + Math.floor(Math.random() * 5);
+  const randomOffset  = Math.random() * 2 * Math.PI;
+  const totalRotation = 2 * Math.PI * extraSpins + randomOffset;
+  const duration      = 3200 + Math.random() * 700;
+  const t0            = performance.now();
+
+  function frame(now) {
+    const elapsed  = now - t0;
+    const progress = Math.min(elapsed / duration, 1);
+    spinAngle = startAngle + totalRotation * easeOutQuart(progress);
+    drawWheel(canvas, spinAngle);
+
+    if (progress < 1) {
+      requestAnimationFrame(frame);
+    } else {
+      spinAngle = startAngle + totalRotation;
+      isSpinning = false;
+      spinBtn.disabled = false;
+      handleLanding();
+    }
+  }
+  requestAnimationFrame(frame);
+}
+
+function detectSector(angle) {
+  // The wheel is drawn with each sector starting at `angle + i * SECTOR - PI/2`.
+  // The pointer sits at the visual top, so the sector under it is determined
+  // by the wheel rotation alone, without adding another PI/2 offset.
+  const raw = ((-angle) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
+  return Math.floor(raw / SECTOR) % N;
+}
+
+function handleLanding() {
+  const idx = detectSector(spinAngle);
+  if (CATS[idx].key === 'reto') {
+    openRetoOverlay();
+  } else {
+    openQuestionOverlay(idx);
+  }
+}
+
+// ════════════════════════════════════════════
+//  QUESTION OVERLAY
+// ════════════════════════════════════════════
+
+function openQuestionOverlay(catIdx) {
+  const cat = CATS[catIdx];
+  const q   = pickQuestion(catIdx);
+  currentQuestionKey = cat.key;
+  currentAnswer = getQuestionAnswer(q);
+  const answerBox = document.getElementById('q-answer-box');
+  const answerButton = document.getElementById('q-answer-btn');
+
+  document.getElementById('q-modal-header').style.background =
+    `linear-gradient(135deg, ${cat.color} 0%, ${darken(cat.color, 25)} 100%)`;
+  document.getElementById('q-cat-label').textContent = `${cat.icon}  ${cat.label.toUpperCase()}`;
+  answerBox.classList.remove('visible');
+  document.getElementById('q-answer').textContent = '';
+  answerButton.style.display = ['preguntas', 'verdadero', 'completa'].includes(cat.key) ? 'inline-flex' : 'none';
+
+  if (q) {
+    document.getElementById('q-text').textContent = getQuestionText(q);
+    document.getElementById('q-note').textContent  = '';
+  } else {
+    document.getElementById('q-text').textContent = '¡Sin preguntas disponibles en esta categoría para esta sesión!';
+    document.getElementById('q-note').textContent  = 'Pulsa "Nueva sesión" para reiniciar, o agrega más preguntas.';
+  }
+
+  document.getElementById('overlay-question').classList.add('active');
+}
+
+function closeQuestion() {
+  document.getElementById('overlay-question').classList.remove('active');
+}
+
+function showCorrectAnswer() {
+  const box = document.getElementById('q-answer-box');
+  const output = document.getElementById('q-answer');
+  output.textContent = currentAnswer || 'Esta pregunta no tiene respuesta guardada todavía.';
+  box.classList.add('visible');
+}
+
+// ════════════════════════════════════════════
+//  RETO OVERLAY
+// ════════════════════════════════════════════
+
+function openRetoOverlay() {
+  const q = pickQuestion(4); // index 4 = reto
+  document.getElementById('reto-text').textContent =
+    q || '¡Improvisa! Haz algo divertido durante 20 segundos.';
+  document.getElementById('overlay-reto').classList.add('active');
+}
+
+function completeReto() {
+  document.getElementById('overlay-reto').classList.remove('active');
+  // pick a random non-reto category
+  const nonReto = CATS.map((c, i) => i).filter(i => CATS[i].key !== 'reto');
+  const picked  = nonReto[Math.floor(Math.random() * nonReto.length)];
+  showToast(`¡Reto superado! Respondé: ${CATS[picked].label}`);
+  setTimeout(() => openQuestionOverlay(picked), 500);
+}
+
+function closeReto() {
+  document.getElementById('overlay-reto').classList.remove('active');
+}
+
+// Close overlay by clicking backdrop
+function handleOverlayClick(e, id) {
+  if (e.target.id === id) {
+    document.getElementById(id).classList.remove('active');
+  }
+}
+
+// ════════════════════════════════════════════
+//  HELPERS
+// ════════════════════════════════════════════
+
+function escHtml(str) {
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// Darken a hex color by `amount` (0-255)
+function darken(hex, amount) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = Math.max(0, (n >> 16) - amount);
+  const g = Math.max(0, ((n >> 8) & 0xff) - amount);
+  const b = Math.max(0, (n & 0xff) - amount);
+  return `#${((r<<16)|(g<<8)|b).toString(16).padStart(6,'0')}`;
+}
+
+let toastTimer = null;
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+}
+
+function buildMenuChips() {
+  const c = document.getElementById('menu-chips');
+  c.innerHTML = '';
+  CATS.forEach(cat => {
+    const div = document.createElement('div');
+    div.className = 'chip';
+    div.style.background = cat.color;
+    div.textContent = `${cat.icon} ${cat.label}`;
+    c.appendChild(div);
+  });
+}
+
+// ════════════════════════════════════════════
+//  INIT
+// ════════════════════════════════════════════
+
+loadQuestions();
+initSession();
+buildMenuChips();
+startMenuAnim();
+
+document.getElementById('editor-back-btn').addEventListener('click', editorBack);
+document.getElementById('new-q-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') addQuestion();
+});
+</script>
+</body>
+</html>
